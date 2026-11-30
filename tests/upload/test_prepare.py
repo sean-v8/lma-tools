@@ -43,7 +43,7 @@ class PrepareTests(unittest.TestCase):
         header = "Artist\nNovember 06, 2026\nVenue\nCity\n\n"
         encore = self.show / "Encore Song.wav"
         shutil.copyfile(self.source, encore)
-        for heading in ("Encore", "ENCORE:", "Encore (partial)"):
+        for heading in ("Encore", "ENCORE:", "Encore (partial)", "Encore *"):
             for section, number in (("", 2), ("Set 1", 2), ("Set 2", 3)):
                 with self.subTest(heading=heading, section=section):
                     notes.write_text(
@@ -218,7 +218,7 @@ class PrepareTests(unittest.TestCase):
         text = notes.read_text().replace(
             "1. Song\n",
             "Set 1 (partial)\n\n01. Song *#\n"
-            "02. Other\n\nSet 2\n\n01. Third > $\n02. Fourth $\n\n"
+            "02. Other\n\nSet 2 *\n\n01. Third > $\n02. Fourth $\n\n"
             "* w/ Guest A on vocals\n# w/ Guest B on trumpet\n"
             "$ w/ Guest C on vocals\n",
         )

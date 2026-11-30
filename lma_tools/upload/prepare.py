@@ -142,7 +142,7 @@ def build_plan(directory, config_entry, notes=None):
     explicit_sets = False
     for line in lines[4:]:
         section = re.fullmatch(
-            r"\s*Set\s*(\d+)\s*(?:\([^()\r\n]*\))?\s*:?\s*",
+            r"\s*Set\s*(\d+)\s*(?:\([^()\r\n]*\))?\s*:?\s*[*#$&†‡]*\s*",
             line,
             re.I,
         )
@@ -151,7 +151,7 @@ def build_plan(directory, config_entry, notes=None):
             disc, local = int(section[1]), 0
             continue
         if re.fullmatch(
-            r"\s*Encore\s*(?:\([^()\r\n]*\))?\s*:?\s*",
+            r"\s*Encore\s*(?:\([^()\r\n]*\))?\s*:?\s*[*#$&†‡]*\s*",
             line,
             re.I,
         ):
