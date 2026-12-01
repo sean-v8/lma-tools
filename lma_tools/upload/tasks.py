@@ -13,7 +13,7 @@ from internetarchive import ArchiveSession
 from .audit import task_status
 
 
-def saved_completion(job):
+def saved_completion(job, *, include_failed=False):
     """Read an observed terminal result without altering uploader snapshots."""
     if not job.get("_state_path"):
         return None
@@ -24,7 +24,12 @@ def saved_completion(job):
         if (
             result["identifier"] == job["identifier"]
             and result["started"] == job["started"]
-            and result["status"] in {"verified", "derive failed"}
+            and result["status"]
+            in (
+                {"verified", "derive failed"}
+                if include_failed
+                else {"verified"}
+            )
             and type(finished) in (int, float)
             and math.isfinite(finished)
             and finished >= job["started"]
@@ -43,7 +48,7 @@ def save_completion(job, status, finished):
         status=status,
         finished=finished,
     )
-    if not job.get("_state_path"):
+    if status != "verified" or not job.get("_state_path"):
         return result
     if saved := saved_completion(job):
         return saved
@@ -58,7 +63,8 @@ def save_completion(job, status, finished):
         try:
             os.link(temporary, path)
         except FileExistsError:
-            pass
+            if not saved_completion(job):
+                os.replace(temporary, path)
     except OSError:
         # A read-only state directory must not break the dashboard.
         pass
@@ -82,16 +88,20 @@ class TaskMonitor:
     def update(self, jobs):
         with self.lock:
             for job in jobs:
-                if job.get("_task_complete"):
+                if job.get("_task_complete") and job["status"] == "verified":
                     continue
-                if job["status"] not in {"verified", "deriving"}:
+                if job["status"] not in {
+                    "verified",
+                    "deriving",
+                    "derive failed",
+                }:
                     continue
                 key = (job["identifier"], job["started"])
                 if time.monotonic() - self.checked.get(key, 0) >= 30:
                     self.pending.add(key)
                 if key in self.states:
                     job["status"] = self.states[key]
-                    if key in self.finished:
+                    if job["status"] == "verified" and key in self.finished:
                         result = save_completion(
                             job, self.states[key], self.finished[key]
                         )
@@ -118,7 +128,7 @@ class TaskMonitor:
                     state = task_status(session, key[0])
                 with self.lock:
                     self.states[key] = state
-                    if state == "deriving":
+                    if state != "verified":
                         self.finished.pop(key, None)
                     else:
                         # Freeze at first detection, not each later poll.

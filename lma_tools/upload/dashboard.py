@@ -34,7 +34,7 @@ class DashboardJobs:
             key = job["started"]
             if (
                 key not in self.jobs
-                and job["status"] not in LIVE | {"stale"}
+                and job["status"] not in LIVE | {"stale", "derive failed"}
                 and job["heartbeat"] < self.opened
             ):
                 continue
@@ -305,14 +305,14 @@ def read_jobs(directory, now=None):
                 "verified",
                 "deriving",
                 "derive failed",
-            } and (completion := saved_completion(data)):
+            } and (completion := saved_completion(data, include_failed=True)):
                 data["status"] = completion["status"]
                 data["heartbeat"] = max(
                     data["heartbeat"], completion["finished"]
                 )
-                data["_task_complete"] = True
+                data["_task_complete"] = completion["status"] == "verified"
             if (
-                data["status"] != "deriving"
+                data["status"] not in {"deriving", "derive failed"}
                 and now - data["heartbeat"] > 86400
             ):
                 path.unlink(missing_ok=True)
