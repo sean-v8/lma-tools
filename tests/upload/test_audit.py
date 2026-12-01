@@ -55,7 +55,7 @@ class AuditTests(unittest.TestCase):
                 audit.audit_upload(
                     self.session, ID, [], {"creator": "Different"}
                 )
-        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(sleep.call_count, 7)
 
     def test_metadata_normalization_does_not_hide_real_changes(self):
         self.assertTrue(audit.equivalent("description", "A & B", "A &amp; B"))
@@ -125,8 +125,8 @@ class AuditTests(unittest.TestCase):
             ) as error:
                 audit.audit_upload(self.session, ID, [self.path], {})
         self.assertNotIn("--force", str(error.exception))
-        self.assertEqual(sleep.call_count, 2)
-        self.assertEqual(self.session.get_metadata.call_count, 6)
+        self.assertEqual(sleep.call_count, 7)
+        self.assertEqual(self.session.get_metadata.call_count, 16)
         self.session.send.assert_not_called()
         self.session.submit_task.assert_not_called()
 
@@ -176,3 +176,61 @@ class AuditTests(unittest.TestCase):
             item.modify_metadata.assert_not_called()
             item.upload_file.assert_not_called()
             session.submit_task.assert_not_called()
+
+    def test_only_unresolved_files_are_rechecked(self):
+        other = self.path.with_name("notes.txt")
+        other.write_text("notes")
+        calls = []
+
+        def state(session, identifier, name, digest, size):
+            calls.append(name)
+            if name == "notes.txt" and calls.count(name) == 1:
+                return "missing", "HEAD"
+            return "match", "metadata"
+
+        output = io.StringIO()
+        with (
+            patch.object(audit, "remote_state", side_effect=state),
+            patch.object(audit.time, "sleep") as sleep,
+            redirect_stdout(output),
+        ):
+            result = audit.audit_upload(
+                self.session, ID, [self.path, other], {}
+            )
+        self.assertEqual(calls, ["track.flac", "notes.txt", "notes.txt"])
+        self.assertEqual(result["files"], 2)
+        sleep.assert_called_once_with(2)
+        self.assertEqual(
+            output.getvalue(), "Waiting for remote checksums...\n"
+        )
+        self.session.submit_task.assert_not_called()
+
+    def test_backoff_is_capped_and_reports_checksum_evidence(self):
+        self.session.get_metadata.return_value = {
+            "files": [{"name": "track.flac", "md5": "0" * 32, "size": 99}],
+        }
+        with (
+            patch.object(audit.time, "monotonic", return_value=0),
+            patch.object(audit.time, "sleep") as sleep,
+            self.assertRaises(ValueError) as error,
+        ):
+            audit.audit_upload(self.session, ID, [self.path], {})
+        self.assertEqual(
+            [c.args[0] for c in sleep.call_args_list],
+            [2, 4, 8, 16, 30, 30, 30],
+        )
+        self.assertIn("expected MD5", str(error.exception))
+        self.assertIn("remote metadata MD5 " + "0" * 32, str(error.exception))
+        self.assertIn("size 99", str(error.exception))
+
+    def test_elapsed_requests_reduce_remaining_wait(self):
+        with (
+            patch.object(
+                audit, "remote_state", return_value=("unknown", "HEAD")
+            ),
+            patch.object(audit.time, "monotonic", side_effect=[0, 119, 120]),
+            patch.object(audit.time, "sleep") as sleep,
+            self.assertRaises(ValueError),
+        ):
+            audit.audit_upload(self.session, ID, [self.path], {})
+        sleep.assert_called_once_with(1)

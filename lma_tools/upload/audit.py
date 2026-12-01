@@ -59,9 +59,13 @@ def equivalent(key, expected, actual):
     return expected in values
 
 
-def audit_upload(session, identifier, files, metadata, attempts=3):
+def audit_upload(session, identifier, files, metadata, attempts=8):
     """Never equate HTTP acceptance or a task submission with verification."""
     expected = inventory(files)
+    pending = dict(expected)
+    fields = dict(metadata)
+    deadline = time.monotonic() + 120
+    announced = False
     errors = []
     for attempt in range(attempts):
         errors = []
@@ -69,10 +73,13 @@ def audit_upload(session, identifier, files, metadata, attempts=3):
             identifier, request_kwargs={"timeout": (15, 30)}
         )
         remote = data.get("metadata", {})
-        for key, value in metadata.items():
+        for key, value in list(fields.items()):
             if not equivalent(key, value, remote.get(key)):
                 errors.append(f"metadata: {key}")
-        for name, local in expected.items():
+            else:
+                del fields[key]
+        entries = {e["name"]: e for e in data.get("files", [])}
+        for name, local in list(pending.items()):
             try:
                 state, _ = remote_state(
                     session, identifier, name, local["md5"], local["size"]
@@ -81,11 +88,25 @@ def audit_upload(session, identifier, files, metadata, attempts=3):
                 # Accepted replacements may still expose the old checksum.
                 state = "different"
             if state != "match":
-                errors.append(f"file: {name} ({state})")
+                entry = entries.get(name, {})
+                errors.append(
+                    f"file: {name} ({state}); "
+                    f"expected MD5 {local['md5']}, "
+                    f"size {local['size']}; "
+                    f"remote metadata MD5 {entry.get('md5', 'unknown')}, "
+                    f"size {entry.get('size', 'unknown')}"
+                )
+            else:
+                del pending[name]
         if not errors:
             return {"files": len(expected), "fields": len(metadata)}
-        if attempt + 1 < attempts:
-            time.sleep(2)
+        remaining = deadline - time.monotonic()
+        if attempt + 1 >= attempts or remaining <= 0:
+            break
+        if not announced:
+            print("Waiting for remote checksums...", flush=True)
+            announced = True
+        time.sleep(min(2 * 2**attempt, 30, remaining))
     raise ValueError("Post-upload audit not verified: " + "; ".join(errors))
 
 
