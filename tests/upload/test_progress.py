@@ -713,7 +713,7 @@ class ProgressTests(unittest.TestCase):
                     rows[0].advance(10)
                     self.assertEqual(rows[0].bar.n, 10)
                     self.assertEqual(
-                        rows[0].bar.format_dict["uploaded"], "10.00 B"
+                        rows[0].bar.format_dict["uploaded"], "10.00"
                     )
                     self.assertIn(
                         "B/s", rows[0].bar.format_dict["upload_rate"]
@@ -865,3 +865,34 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(
                 sorted(r["index"] for r in records), list(range(80))
             )
+
+
+class CompactSizeTests(unittest.TestCase):
+    def test_total_selects_one_decimal_unit_for_both_amounts(self):
+        with OrderedProgress(
+            total=1_670_000_000,
+            file=io.StringIO(),
+            disable=False,
+        ) as bar:
+            bar.n = 389_200_000
+            values = bar.format_dict
+            self.assertEqual(values["uploaded"].strip(), "0.39")
+            self.assertEqual(values["expected"], "1.67 GB")
+            self.assertEqual(len(values["uploaded"]), 4)
+
+    def test_preparation_label_is_only_printed_without_a_bar(self):
+        from lma_tools.upload import prepare
+
+        for tty in (True, False):
+            with (
+                self.subTest(tty=tty),
+                patch.object(prepare.sys.stderr, "isatty", return_value=tty),
+                patch.dict("os.environ", {"TERM": "xterm"}),
+                patch.object(prepare, "tqdm") as progress,
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                prepare._commit_progress("Backing up files", [])
+            self.assertEqual(
+                output.getvalue(), "" if tty else "Backing up files...\n"
+            )
+            self.assertEqual(progress.call_args.kwargs["disable"], not tty)

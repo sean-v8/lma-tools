@@ -24,10 +24,10 @@ def check_cancelled(cancel):
 
 def upload_size(value):
     value = float(value)
-    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
-        if abs(value) < 1024 or unit == "TiB":
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if abs(value) < 1000 or unit == "TB":
             return f"{value:.2f} {unit}"
-        value /= 1024
+        value /= 1000
 
 
 class TransferRate:
@@ -58,7 +58,7 @@ class TransferRate:
 
 
 class UploadProgress(tqdm):
-    """Display actual byte counts and non-inverted IEC transfer rates."""
+    """Display actual byte counts and non-inverted decimal transfer rates."""
 
     def moveto(self, n):
         if getattr(self, "_in_place", False):
@@ -77,10 +77,18 @@ class UploadProgress(tqdm):
         values["upload_rate"] = (
             "? B/s" if rate is None else upload_size(rate) + "/s"
         )
-        values["uploaded"] = upload_size(values["n"])
-        values["expected"] = (
-            "?" if values["total"] is None else upload_size(values["total"])
-        )
+        total = values["total"]
+        if total is None:
+            values["uploaded"] = upload_size(values["n"])
+            values["expected"] = "?"
+        else:
+            expected = upload_size(total)
+            unit = expected.split()[1]
+            divisor = 1000 ** ("B", "KB", "MB", "GB", "TB").index(unit)
+            values["uploaded"] = f"{values['n'] / divisor:.2f}".rjust(
+                len(expected.split()[0])
+            )
+            values["expected"] = expected
         return values
 
 
@@ -236,11 +244,6 @@ class SharedColumns:
                     minimums.get(key, 0),
                     len(value),
                 )
-        size_width = max(
-            self.widths["uploaded"],
-            self.widths["expected"],
-        )
-        self.widths["uploaded"] = self.widths["expected"] = size_width
         if self.terminal_width not in (None, columns):
             # Erase only the progress region, including its reflowed rows.
             if bars[0].fp.isatty():

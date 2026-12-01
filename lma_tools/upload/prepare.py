@@ -524,7 +524,9 @@ def _md5(path):
 
 def _commit_progress(label, paths):
     """Report actual bytes processed without extra file reads."""
-    print(label + "...", flush=True)
+    disabled = not sys.stderr.isatty() or os.environ.get("TERM") == "dumb"
+    if disabled:
+        print(label + "...", flush=True)
     return tqdm(
         total=sum(path.stat().st_size for path in paths),
         desc=label,
@@ -532,7 +534,7 @@ def _commit_progress(label, paths):
         unit_scale=True,
         unit_divisor=1024,
         dynamic_ncols=True,
-        disable=not sys.stderr.isatty() or os.environ.get("TERM") == "dumb",
+        disable=disabled,
     )
 
 
