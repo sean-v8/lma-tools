@@ -16,7 +16,7 @@ from tqdm import tqdm
 from .progress import OrderedProgress, SharedColumns, TransferRate
 from .tasks import TaskMonitor, saved_completion
 
-LIVE = {"checking", "uploading", "deriving"}
+LIVE = {"checking", "uploading", "assembling", "deriving"}
 
 
 class DashboardJobs:
@@ -312,7 +312,8 @@ def read_jobs(directory, now=None):
                 )
                 data["_task_complete"] = completion["status"] == "verified"
             if (
-                data["status"] not in {"deriving", "derive failed"}
+                data["status"]
+                not in {"assembling", "deriving", "derive failed"}
                 and now - data["heartbeat"] > 86400
             ):
                 path.unlink(missing_ok=True)

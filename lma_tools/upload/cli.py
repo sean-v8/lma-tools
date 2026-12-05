@@ -584,6 +584,7 @@ def upload_files(
     tracker=None,
     multipart=None,
     replacements=None,
+    on_assembling=None,
 ):
     options = multipart if multipart is not None else MultipartOptions()
     policy = recovery if recovery is not None else RecoveryPolicy()
@@ -802,7 +803,7 @@ def upload_files(
                     cancel,
                     row,
                 )
-                outcome = upload.verify()
+                outcome = upload.verify(wait_forever=on_assembling is not None)
                 board.complete(upload.path.name)
                 if tracker is not None:
                     tracker.complete(upload.path.name)
@@ -887,6 +888,10 @@ def upload_files(
                 tracker=tracker,
             )
         if assemblies:
+            if tracker is not None:
+                tracker.status("assembling")
+            if on_assembling is not None:
+                on_assembling()
             run_parallel(
                 sorted(assemblies, key=lambda entry: entry[0]),
                 min(workers, len(assemblies)),
@@ -1153,6 +1158,7 @@ def run_upload(args, directory, project, config):
     tracker = None
     files_verified = False
     audit_verified = False
+    continuation = None
     session = None
     try:
         session = ArchiveSession()
@@ -1372,6 +1378,14 @@ def run_upload(args, directory, project, config):
                     flush=True,
                 )
             if not args.metadata:
+                from .continuation import Continuation
+
+                expected = {} if args.upload else dict(metadata)
+                if not args.upload:
+                    expected["collection"] = [metadata["collection"], "etree"]
+                continuation = Continuation(
+                    identifier, files, expected, deletions, journal
+                )
                 upload_files(
                     session,
                     item,
@@ -1386,6 +1400,7 @@ def run_upload(args, directory, project, config):
                     tracker=tracker,
                     multipart=config["multipart_options"],
                     replacements=replacements,
+                    on_assembling=continuation.ready,
                     workers=upload_workers(
                         args.workers
                         if args.workers is not None
@@ -1426,6 +1441,8 @@ def run_upload(args, directory, project, config):
             result = audit_upload(session, identifier, [], expected)
             journal.append("audit_ok", **result)
         journal.append("run_ok")
+        if continuation:
+            continuation.close(completed=True)
         if tracker is not None:
             state = "verified"
             try:
@@ -1457,6 +1474,8 @@ def run_upload(args, directory, project, config):
         journal.append("run_failed", **data)
         raise
     finally:
+        if continuation:
+            continuation.close()
         if session is not None:
             session.close()
     print(f"Done: https://archive.org/details/{identifier}")

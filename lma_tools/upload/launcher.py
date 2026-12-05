@@ -133,6 +133,9 @@ def ensure_dashboard():
             ],
             check=True,
         )
+    from .continuation import resume_pending
+
+    resume_pending()
     # Preserve user root bindings, including mouse controls, in our table.
     bindings = subprocess.run(
         ["tmux", "list-keys", "-T", "root"],

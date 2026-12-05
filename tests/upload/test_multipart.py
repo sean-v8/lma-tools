@@ -660,3 +660,34 @@ class MultipartTests(unittest.TestCase):
         )
         self.assertEqual(len(self.puts), sent)
         self.assertIsNone(journal.resume_state(self.path.name))
+
+    def test_continuation_published_after_acceptance_before_verification(self):
+        item = Item(
+            self.session,
+            "artist2026-08-17",
+            {"metadata": {"identifier": "artist2026-08-17"}, "files": []},
+        )
+        journal = cli.Journal(self.log, item.identifier)
+        published = []
+
+        def ready():
+            self.assertTrue(self.complete)
+            self.assertEqual(
+                journal.resume_state(self.path.name)["phase"], "assembling"
+            )
+            published.append(True)
+
+        cli.upload_files(
+            self.session,
+            item,
+            [self.path],
+            {},
+            journal,
+            0,
+            0,
+            recovery=self.policy,
+            multipart=multipart.MultipartOptions(True, 5),
+            on_assembling=ready,
+        )
+        self.assertEqual(published, [True])
+        self.assertIsNone(journal.resume_state(self.path.name))

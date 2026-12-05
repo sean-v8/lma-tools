@@ -283,3 +283,31 @@ Offline previews and online dry runs do not add selection prompts.
 applying them. It never resolves ambiguous track matches by guesswork. Remote
 conflicts fail without explicit `--force`; cleanup remains unselected, and
 standalone `--clean` requires interactive review.
+
+## Delayed upload assembly
+
+After all selected file transfers have been accepted, multipart assembly
+checks remain pending and poll once per minute until checksums match.
+The normal worker then performs cleanup, the final audit and derivation.
+The transfer retry budget still limits rejected or interrupted requests;
+it no longer limits waiting for accepted multipart assembly.
+
+A private `pending-*.pending` request in the upload state directory records
+file paths, approved checksums, metadata, cleanup and the existing log path.
+It contains no credentials. Keep the prepared files and checkpoints until
+completion. The request is published only after every transfer is accepted.
+
+Starting an interactive tmux upload or batch resumes unlocked requests in
+background workers. Advisory locks prevent a finisher from racing the
+original worker, and the output directory lock prevents concurrent edits.
+Recovery only reads files and checks remote checksums; it never uploads or
+replaces data. After a complete audit it queues derivation and appends to
+the existing log. The dashboard follows the resumed job.
+
+Closing a terminal or detaching tmux leaves a live upload worker running.
+Killing the worker or rebooting retains its pending request; start lmau
+again to resume it. This does not install a boot service. Existing runs that
+already failed before this change need one normal upload rerun.
+Changed local inputs or failed final audits block automatic recovery and
+retain a `.blocked` request, with the reason in `assembly_monitor_failed`
+in the upload log. Review the show manually in that case.

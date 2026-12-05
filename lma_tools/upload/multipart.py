@@ -5,6 +5,7 @@ import hashlib
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from itertools import count
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 from .progress import UploadCancelled, check_cancelled
@@ -413,9 +414,12 @@ class MultipartUpload:
                 size -= len(chunk)
         return digest
 
-    def verify(self):
+    def verify(self, *, wait_forever=False):
         self.progress.status("assembling")
-        for check in range((self.policy.retries + 1) * self.policy.checks):
+        limit = (self.policy.retries + 1) * self.policy.checks
+        for check in count():
+            if not wait_forever and check >= limit:
+                break
             check_cancelled(self.cancel)
             unchanged(self.path, self.size, self.stamp)
             # Assembly may temporarily expose a placeholder or old version.
@@ -432,7 +436,12 @@ class MultipartUpload:
                     self.path.name, self.state["upload_id"]
                 )
                 return {"verified_by": source, "multipart": True}
-            if check + 1 < (self.policy.retries + 1) * self.policy.checks:
+            if wait_forever:
+                if self.cancel is None:
+                    time.sleep(60)
+                elif self.cancel.wait(60):
+                    raise UploadCancelled("Assembly wait cancelled")
+            elif check + 1 < limit:
                 self.wait(check)
         raise AssemblyPending(
             f"Assembly of {self.path.name} is not yet checksum-confirmed. "
