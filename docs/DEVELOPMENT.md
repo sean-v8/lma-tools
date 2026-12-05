@@ -311,3 +311,20 @@ already failed before this change need one normal upload rerun.
 Changed local inputs or failed final audits block automatic recovery and
 retain a `.blocked` request, with the reason in `assembly_monitor_failed`
 in the upload log. Review the show manually in that case.
+
+## Streaming availability in show windows
+
+After a successful upload audit and derive submission, an interactive show
+window monitors the item once per minute. It reports changes for each MP3
+and a playable count. Existing MP3s count immediately for unchanged sources.
+For changed sources, a prior MP3 must acquire a different checksum, size or
+modification time before it counts as refreshed. This is availability
+monitoring, not an inspection of embedded MP3 tags or audio correctness.
+If derivation ends without sufficient evidence, the window reports that
+some streaming results remain unconfirmed.
+
+The show directory lock is released before monitoring begins. Ctrl-C closes
+only the read-only monitor; it does not cancel server tasks or invalidate a
+successful upload. Transient polling failures retry. Noninteractive calls
+retain their existing return behavior. A resumed background assembly
+finisher has no show window; overall derivation remains in the dashboard.

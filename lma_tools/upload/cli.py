@@ -1383,8 +1383,13 @@ def run_upload(args, directory, project, config):
                 expected = {} if args.upload else dict(metadata)
                 if not args.upload:
                     expected["collection"] = [metadata["collection"], "etree"]
+                from .playable import streaming_plan
+
                 continuation = Continuation(
                     identifier, files, expected, deletions, journal
+                )
+                streaming = streaming_plan(
+                    files, item.files, continuation.payload["inventory"]
                 )
                 upload_files(
                     session,
@@ -1436,6 +1441,8 @@ def run_upload(args, directory, project, config):
                 audit_verified = True
                 print("Post-upload audit: verified.", flush=True)
                 queue_final_derive(session, identifier, journal)
+                if sys.stderr.isatty() or os.environ.get("LMA_UPLOAD_SESSION"):
+                    args._streaming_watch = identifier, streaming
         if args.runtime or args.metadata:
             expected = {"runtime": runtime} if args.runtime else metadata
             result = audit_upload(session, identifier, [], expected)
@@ -1635,7 +1642,12 @@ def main(argv=None, *, enqueue=None, approved=None):
             print("Audio transfer checks require completed preparation.")
             print("Dry run only: no local or Archive.org changes made.")
             return 0
-        return run_upload(args, directory, project, config)
+        result = run_upload(args, directory, project, config)
+    if watch := getattr(args, "_streaming_watch", None):
+        from .playable import watch_streaming
+
+        watch_streaming(*watch)
+    return result
 
 
 def cli(argv=None, runner=main):
