@@ -28,11 +28,11 @@ def state(name, upload_id):
 
 
 class ResumeLogTests(unittest.TestCase):
-    def test_parallel_delta_events_replay_in_the_existing_private_log(self):
+    def test_parallel_delta_events_replay_and_make_existing_log_readable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "show_lma.log"
             path.write_text("existing log preamble\n")
-            path.chmod(0o644)
+            path.chmod(0o600)
             journal = cli.Journal(path, ID)
 
             def record(name):
@@ -60,7 +60,7 @@ class ResumeLogTests(unittest.TestCase):
             starts = [e for e in events if e["event"] == "resume_start"]
             self.assertEqual(len(starts), 3)
             self.assertTrue(all(not e["state"]["parts"] for e in starts))
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
             self.assertEqual(list(Path(tmp).iterdir()), [path])
 
     def test_torn_writes_and_old_attempt_clear_do_not_lose_resume_state(self):

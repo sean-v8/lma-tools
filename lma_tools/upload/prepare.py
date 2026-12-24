@@ -246,6 +246,28 @@ def build_plan(directory, config_entry, notes=None):
                 track=number,
             )
         )
+    used = {track["source"] for track in tracks if track["source"]}
+    numbered = {}
+    for source in sources:
+        ordinal = re.match(r"^(\d+)[ ._-]+", source.stem)
+        if ordinal:
+            numbered.setdefault(int(ordinal[1]), []).append(source.name)
+    # Trust numbering only when the whole inventory has unique global
+    # ordinals and every title match agrees with its position.
+    if (
+        len(sources) == len(tracks)
+        and set(numbered) == set(range(1, len(tracks) + 1))
+        and all(len(names) == 1 for names in numbered.values())
+        and all(
+            not track["source"] or track["source"] == numbered[number][0]
+            for number, track in enumerate(tracks, 1)
+        )
+    ):
+        for number, track in enumerate(tracks, 1):
+            candidate = numbered[number][0]
+            if not track["source"] and candidate not in used:
+                track["source"] = candidate
+                used.add(candidate)
     inferred_discs = max(row[0] for row in rows)
     for track in tracks:
         source = directory / track["source"]
@@ -274,7 +296,7 @@ def build_plan(directory, config_entry, notes=None):
     return dict(
         artist=artist,
         album=defaults.get("album", f"{show_date} {coverage} ({kind})"),
-        genre=config_entry.get("genre") or defaults.get("genre", ""),
+        genre=defaults.get("genre") or config_entry.get("genre", ""),
         venue=venue,
         date=show_date,
         artwork=artwork[0].name if len(artwork) == 1 else "",
@@ -911,8 +933,8 @@ def prepare_show(
 ):
     """Preview a draft, or validate/apply with optional interactive review.
 
-    notes selects a TXT within directory. config_entry supplies genre; missing
-    genre falls back to consistent existing FLAC tags, then blank for review.
+    notes selects a TXT within directory. Consistent existing FLAC genre wins
+    over config_entry defaults, then falls back to blank for review.
     The dict includes common tags, tracks and redundant_wavs. Each reviewed
     redundant WAV is PCM-verified against its staged track before removal.
     FLAC DATE tags use the year only.

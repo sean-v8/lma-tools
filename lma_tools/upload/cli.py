@@ -457,10 +457,10 @@ class Journal:
         # event.
         existed = self.path.exists()
         descriptor = os.open(
-            self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
+            self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644
         )
         with os.fdopen(descriptor, "a", encoding="utf-8") as handle:
-            os.fchmod(handle.fileno(), 0o600)
+            os.fchmod(handle.fileno(), 0o644)
             handle.write("\n" + json.dumps(record, ensure_ascii=False) + "\n")
             handle.flush()
             os.fsync(handle.fileno())

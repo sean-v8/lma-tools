@@ -211,7 +211,7 @@ class MultipartTests(unittest.TestCase):
             upload.run()
         checkpoint = upload.journal.resume_state(self.path.name)
         self.assertEqual(list(checkpoint["parts"]), ["1"])
-        self.assertEqual(self.log.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.log.stat().st_mode & 0o777, 0o644)
         self.assertNotIn("test-secret", self.log.read_text())
         self.stop_part = None
         result = self.upload().run()

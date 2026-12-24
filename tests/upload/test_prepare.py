@@ -80,6 +80,21 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(audio["discnumber"], [f"{disc}/2"])
             self.assertNotIn("totaldiscs", audio)
 
+    def test_numbered_unknown_title_matches_only_consistent_inventory(self):
+        self.source.rename(self.show / "01-untitled.wav")
+        shutil.copyfile(
+            self.show / "01-untitled.wav", self.show / "02-Known.wav"
+        )
+        notes = self.show / "notes.txt"
+        notes.write_text(
+            notes.read_text().replace("1. Song", "1. Song\n2. Known")
+        )
+        plan = build_plan(self.show, self.config)
+        self.assertEqual(plan["tracks"][0]["source"], "01-untitled.wav")
+        (self.show / "02-Known.wav").rename(self.show / "01-Known.wav")
+        plan = build_plan(self.show, self.config)
+        self.assertEqual(plan["tracks"][0]["source"], "")
+
     def test_preview_prints_without_editor_or_writes(self):
         before = self.source.stat().st_mtime_ns
         with patch("lma_tools.upload.prepare.ui.edit_document") as edit:
@@ -642,7 +657,7 @@ class PrepareTests(unittest.TestCase):
             before, {p.name: p.stat().st_mtime_ns for p in self.show.iterdir()}
         )
         configured = build_plan(self.show, {"genre": "Configured"})
-        self.assertEqual(configured["genre"], "Configured")
+        self.assertEqual(configured["genre"], "Live Jazz")
         target = self.show / plan["tracks"][0]["source"]
         audio = FLAC(target)
         audio["artist"] = ["Wrong artist"]
