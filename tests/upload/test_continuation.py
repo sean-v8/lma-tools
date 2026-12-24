@@ -64,7 +64,9 @@ class ContinuationTests(unittest.TestCase):
             patch.object(
                 continuation,
                 "audit_upload",
-                side_effect=lambda *a: steps.append("audit") or {"files": 1},
+                side_effect=lambda *a, **kw: (
+                    steps.append("audit") or {"files": 1}
+                ),
             ) as audit,
             patch.object(
                 continuation,

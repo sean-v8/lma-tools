@@ -2,6 +2,7 @@
 
 import html
 import time
+from itertools import count
 
 from .recovery import RemoteConflict, remote_state
 
@@ -59,7 +60,9 @@ def equivalent(key, expected, actual):
     return expected in values
 
 
-def audit_upload(session, identifier, files, metadata, attempts=8):
+def audit_upload(
+    session, identifier, files, metadata, attempts=8, *, wait_forever=False
+):
     """Never equate HTTP acceptance or a task submission with verification."""
     expected = inventory(files)
     pending = dict(expected)
@@ -67,7 +70,14 @@ def audit_upload(session, identifier, files, metadata, attempts=8):
     deadline = time.monotonic() + 120
     announced = False
     errors = []
-    for attempt in range(attempts):
+    stamps = {
+        path: (path.stat().st_size, path.stat().st_mtime_ns) for path in files
+    }
+    for attempt in count():
+        if wait_forever:
+            for path, stamp in stamps.items():
+                if (path.stat().st_size, path.stat().st_mtime_ns) != stamp:
+                    raise ValueError("Local files changed during audit.")
         errors = []
         data = session.get_metadata(
             identifier, request_kwargs={"timeout": (15, 30)}
@@ -101,12 +111,13 @@ def audit_upload(session, identifier, files, metadata, attempts=8):
         if not errors:
             return {"files": len(expected), "fields": len(metadata)}
         remaining = deadline - time.monotonic()
-        if attempt + 1 >= attempts or remaining <= 0:
+        if not wait_forever and (attempt + 1 >= attempts or remaining <= 0):
             break
         if not announced:
             print("Waiting for remote checksums...", flush=True)
             announced = True
-        time.sleep(min(2 * 2**attempt, 30, remaining))
+        delay = min(2 * 2 ** min(attempt, 5), 60)
+        time.sleep(delay if wait_forever else min(delay, 30, remaining))
     raise ValueError("Post-upload audit not verified: " + "; ".join(errors))
 
 

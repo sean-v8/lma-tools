@@ -23,6 +23,34 @@ class AuditTests(unittest.TestCase):
             "metadata": {"creator": "Artist", "collection": ["Band", "etree"]}
         }
 
+    def test_followthrough_audit_outlasts_bounded_retry_window(self):
+        with (
+            patch.object(audit, "remote_state") as remote,
+            patch.object(audit.time, "sleep") as sleep,
+        ):
+            remote.side_effect = [("different", "HEAD")] * 9 + [
+                ("match", "metadata")
+            ]
+            result = audit.audit_upload(
+                self.session, ID, [self.path], {}, wait_forever=True
+            )
+        self.assertEqual(result["files"], 1)
+        self.assertEqual(remote.call_count, 10)
+        self.assertEqual(sleep.call_args.args, (60,))
+
+    def test_followthrough_audit_stops_if_local_file_changes(self):
+        with (
+            patch.object(
+                audit, "remote_state", return_value=("different", "HEAD")
+            ),
+            patch.object(audit.time, "sleep") as sleep,
+        ):
+            sleep.side_effect = lambda delay: self.path.write_bytes(b"new")
+            with self.assertRaisesRegex(ValueError, "Local files changed"):
+                audit.audit_upload(
+                    self.session, ID, [self.path], {}, wait_forever=True
+                )
+
     def test_audit_confirms_files_and_required_collections(self):
         with patch.object(
             audit, "remote_state", return_value=("match", "HEAD")

@@ -163,7 +163,11 @@ def finish(path):
                         session, identifier, payload["deletions"], journal
                     )
                 result = audit_upload(
-                    session, identifier, files, payload["metadata"]
+                    session,
+                    identifier,
+                    files,
+                    payload["metadata"],
+                    wait_forever=True,
                 )
                 journal.append("audit_ok", **result)
                 queue_final_derive(session, identifier, journal)

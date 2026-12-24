@@ -1413,6 +1413,8 @@ def run_upload(args, directory, project, config):
                     ),
                 )
                 files_verified = True
+                if continuation.path is None:
+                    continuation.ready()
                 if deletions:
                     from .recovery import remote_state
 
@@ -1436,7 +1438,9 @@ def run_upload(args, directory, project, config):
                 expected = {} if args.upload else dict(metadata)
                 if not args.upload:
                     expected["collection"] = [metadata["collection"], "etree"]
-                result = audit_upload(session, identifier, files, expected)
+                result = audit_upload(
+                    session, identifier, files, expected, wait_forever=True
+                )
                 journal.append("audit_ok", **result)
                 audit_verified = True
                 print("Post-upload audit: verified.", flush=True)
