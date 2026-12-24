@@ -156,6 +156,10 @@ def head_state(session, identifier, name, digest, size, force=False):
         try:
             if response.status_code == 404:
                 return "missing", "HEAD"
+            if response.status_code == 403:
+                # Public download access may lag accepted uploads. This
+                # supplies no checksum evidence; keep assembly pending.
+                return "unknown", "HEAD"
             response.raise_for_status()
             if response.status_code == 200:
                 return evidence(

@@ -63,6 +63,20 @@ class RecoveryTests(unittest.TestCase):
             policy,
         )
 
+    def test_forbidden_download_head_remains_unverified(self):
+        self.head.status_code = 403
+        self.head.raise_for_status.side_effect = requests.HTTPError(
+            response=self.head
+        )
+        self.assertEqual(
+            remote_state(
+                self.session, ID, self.path.name, self.digest, self.size
+            ),
+            ("unknown", "HEAD"),
+        )
+        self.head.close.assert_called_once()
+        self.head.raise_for_status.assert_not_called()
+
     def test_confirmed_timeout_advances_to_next_file_without_resending(self):
         other = self.root / "two.flac"
         other.write_bytes(b"second")
